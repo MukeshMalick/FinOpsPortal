@@ -1,0 +1,73 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: finops-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: finops
+      TZ: Asia/Kolkata
+    command: ["--default-time-zone=+05:30"]
+    ports:
+      - "3306:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - finops-mysql-data:/var/lib/mysql
+
+  ldap:
+    build:
+      context: ./ldap
+      dockerfile: Dockerfile
+    container_name: finops-ldap
+    environment:
+      LDAP_ORGANISATION: "FinOps Portal"
+      LDAP_DOMAIN: "example.com"
+      LDAP_ADMIN_PASSWORD: admin
+    ports:
+      - "389:389"
+    healthcheck:
+      test: ["CMD", "ldapsearch", "-x", "-H", "ldap://localhost", "-b", "dc=example,dc=com", "-D", "cn=admin,dc=example,dc=com", "-w", "admin", "(objectClass=*)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ldap-data:/var/lib/ldap
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    depends_on:
+      mysql:
+        condition: service_healthy
+      ldap:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/finops?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Kolkata
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: password
+      SECURITY_JWT_SECRET: ReplaceThisWithASecureSecretKey
+      SPRING_LDAP_URLS: ldap://ldap:389
+      SPRING_LDAP_BASE: dc=example,dc=com
+      SPRING_LDAP_USERNAME: cn=admin,dc=example,dc=com
+      SPRING_LDAP_PASSWORD: admin
+      APP_LDAP_ROLE_MAPPING: "FinOps Admins:ADMIN,FinOps Ops:OPS_USER,FinOps Viewer:VIEWER"
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: finops-frontend
+    depends_on:
+      - backend
+    ports:
+      - "4200:80"
+
+volumes:
+  finops-mysql-data:
+  ldap-data:

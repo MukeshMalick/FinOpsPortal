@@ -1,0 +1,10 @@
+target
+*.log
+*.tmp
+*.swp
+*.swo
+.idea
+.vscode
+.git
+.gitignore
+.dockerignore
